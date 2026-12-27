@@ -1,0 +1,32 @@
+# ===== 签名密钥（绝对不能提交）=====
+*.keystore
+*.jks
+*.p12
+*.key
+*.pem
+
+# ===== 构建产物 =====
+build/
+*.exe
+*.apk
+*.apk.idsig
+*.dex
+*.class
+*.o
+*.obj
+
+# ===== 字体二进制（从站酷官方下载后自行子集化生成）=====
+*.ttf
+*.otf
+*.woff
+*.woff2
+
+# ===== 构建工具 / SDK =====
+tools/
+*.zip
+
+# ===== 系统与编辑器 =====
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
