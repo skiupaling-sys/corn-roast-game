@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>玉米小屋 · 烧玉米小游戏官方下载站</title>
+<style>
+  @font-face {
+    font-family: 'ZCOOL XiaoWei';
+    src: url('zcool-xiaowei.woff2') format('woff2') /* 字体文件由 embed_site_font.py 从站酷小薇字体子集生成，见 README.md */;
+    font-weight: 400;
+    font-style: normal;
+    font-display: swap;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: 'ZCOOL XiaoWei', "Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", sans-serif;
+    background: linear-gradient(180deg, #fff8e8 0%, #ffefc9 100%);
+    color: #5a3d1a;
+    line-height: 1.8;
+  }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 24px 16px 60px; }
+  header { text-align: center; padding: 36px 0 10px; }
+  header h1 { font-size: 34px; color: #b46b00; letter-spacing: 2px; }
+  header p { color: #8b6a3a; margin-top: 8px; }
+  .card {
+    background: #fffdf6;
+    border: 1px solid #f0dfb8;
+    border-radius: 16px;
+    padding: 26px 28px;
+    margin-top: 26px;
+    box-shadow: 0 3px 14px rgba(180, 120, 30, .08);
+  }
+  .card h2 { font-size: 21px; color: #a05e00; margin-bottom: 14px; }
+  /* 对话气泡 */
+  .chat { display: flex; flex-direction: column; gap: 12px; }
+  .msg { max-width: 82%; padding: 10px 16px; border-radius: 14px; font-size: 15px; }
+  .msg .who { font-size: 12px; opacity: .65; display: block; margin-bottom: 2px; }
+  .me { align-self: flex-end; background: #ffe3ad; border-bottom-right-radius: 4px; }
+  .ai { align-self: flex-start; background: #f4efe2; border-bottom-left-radius: 4px; }
+  /* 下载区 */
+  .dl { text-align: center; }
+  .dl .ver { color: #8b6a3a; font-size: 14px; margin-bottom: 16px; }
+  .btn {
+    display: inline-block;
+    background: linear-gradient(180deg, #ffb63d, #f29a12);
+    color: #fff;
+    font-size: 20px;
+    font-weight: bold;
+    text-decoration: none;
+    padding: 16px 52px;
+    border-radius: 999px;
+    box-shadow: 0 5px 16px rgba(242, 154, 18, .4);
+    transition: transform .15s;
+  }
+  .btn:hover { transform: translateY(-2px) scale(1.03); }
+  .btn.small { font-size: 16px; padding: 12px 30px; }
+  .btn.disabled {
+    background: #d8cdb8; color: #fff; box-shadow: none;
+    cursor: not-allowed; pointer-events: none;
+  }
+  .dl .note { font-size: 13px; color: #9a7b4a; margin-top: 14px; }
+  /* 手机版折叠选项卡 */
+  details.mobile {
+    margin-top: 22px;
+    border: 1px solid #f0dfb8;
+    border-radius: 14px;
+    background: #fff9ea;
+    text-align: left;
+    overflow: hidden;
+  }
+  details.mobile summary {
+    list-style: none;
+    cursor: pointer;
+    padding: 16px 22px;
+    font-size: 18px;
+    font-weight: bold;
+    color: #a05e00;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    user-select: none;
+  }
+  details.mobile summary::-webkit-details-marker { display: none; }
+  details.mobile summary::after {
+    content: "▾";
+    font-size: 16px;
+    color: #c99b4e;
+    transition: transform .2s;
+  }
+  details.mobile[open] summary::after { transform: rotate(180deg); }
+  details.mobile summary:hover { background: #fff3d6; }
+  .mobile-body { padding: 6px 22px 20px; border-top: 1px dashed #ecd9ac; }
+  .store { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px; }
+  .store-item {
+    background: #fffdf6;
+    border: 1px solid #f0dfb8;
+    border-radius: 12px;
+    padding: 18px 16px;
+    text-align: center;
+  }
+  .store-item b { font-size: 17px; color: #a05e00; display: block; }
+  .store-item p { font-size: 13px; color: #9a7b4a; margin: 6px 0 12px; }
+  .store-item.soon { opacity: .85; }
+  .feat { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 18px; text-align: left; }
+  .feat div { background: #fff6df; border-radius: 10px; padding: 12px 14px; font-size: 14px; }
+  .feat b { color: #a05e00; display: block; margin-bottom: 2px; }
+  .end { margin-top: 16px; text-align: left; font-size: 14px; }
+  .end li { margin: 6px 0 6px 20px; }
+  .bad { color: #c0392b; font-weight: bold; }
+  .good { color: #1e824c; font-weight: bold; }
+  /* 视频 */
+  .video-wrap { position: relative; width: 100%; padding-bottom: 56.25%; background: #eee; border-radius: 12px; overflow: hidden; }
+  .video-wrap iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+  .tips { font-size: 14px; color: #7a5c2e; margin-top: 12px; }
+  footer { text-align: center; margin-top: 40px; font-size: 13px; color: #a98c58; }
+  @media (max-width: 600px) {
+    .feat, .store { grid-template-columns: 1fr; }
+    .msg { max-width: 94%; }
+    header h1 { font-size: 26px; }
+    .btn { font-size: 17px; padding: 14px 34px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <h1>🌽 玉米小屋</h1>
+    <p>爷爷的玉米地 · 烧玉米小游戏官方下载站</p>
+  </header>
+
+  <!-- ===== 下载区 ===== -->
+  <section class="card dl">
+    <h2>🎮 烧玉米小游戏 · 正式版免费下载</h2>
+    <p class="ver">🎉 正式版 1.0.1 · 新增夜间模式 + 树枝柴堆与真实火焰 + 草地场景 · 竖屏专属大界面 · 无尽模式 · 双坏结局 · 隐藏好结局 · 自制音效 · 站酷小薇字体</p>
+    <a class="btn" href="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/PU1Sbiq7BooAp4xrzkCc1HDNnvb" download="烧玉米小游戏.exe">⬇ 下载电脑版（正式版 exe，约 285 KB）</a>
+    <p class="note">电脑版仅限 Windows，双击即玩 · 若浏览器提示风险，选择“保留”即可（个人自制小游戏）</p>
+
+    <details class="mobile">
+      <summary>📱 下载手机版（安卓 / 鸿蒙）</summary>
+      <div class="mobile-body">
+        <div class="store">
+          <div class="store-item">
+            <b>🤖 安卓版</b>
+            <p>Android 5.0 及以上 · APK 直装 · 约 165 KB</p>
+            <a class="btn small" href="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/TYMXbdxRMoG1Alxvk0NctZTxnEe" download="烧玉米.apk">⬇ 下载安卓 APK（正式版 1.0.1）</a>
+          </div>
+          <div class="store-item soon">
+            <b>🌸 鸿蒙版</b>
+            <p>HarmonyOS NEXT 原生版正在筹备</p>
+            <span class="btn small disabled">敬请期待</span>
+          </div>
+        </div>
+        <p class="note">下载后点击 APK 安装；若手机提示“未知来源 / 外部来源应用”，请允许本次安装。浏览器若提示风险，选择“保留”即可（个人自制小游戏，无广告无内购）。</p>
+        <p class="note">竖屏专属版（v12 起）：安装后自动竖屏全屏。点玉米剥粒、左下「整根烧」开关、点鸽子、666 个时点「召唤朋友」；主菜单「我的b站号」会用手机浏览器打开。</p>
+      </div>
+    </details>
+
+    <div class="feat">
+      <div><b>左键 / 点按玉米</b>剥粒做爆米花，1 个 +1，看你能爆多少个</div>
+      <div><b>右键 / 开「整根烧」点玉米</b>学爷爷整根扔火里烧着玩——只会烧焦哦</div>
+      <div><b>点鸽子</b>赶跑偷玉米的坏家伙，护住爷爷的收成</div>
+      <div><b>设置</b>难度 / 时长（30·60·90 秒·无尽）/ 音效 / 全屏窗口</div>
+    </div>
+    <ul class="end">
+      <li><span class="bad">坏结局①「被爷爷打屁股」</span>：时间到爆米花 0 个 → 爷爷抡巴掌，“啪！”</li>
+      <li><span class="bad">坏结局②「被爷爷丢进火堆」</span>：玉米全烧焦、没被鸽子叼走 → 抛物线进火堆，“烫烫烫！”</li>
+      <li><span class="good">好结局「朋友的力量」</span>：无尽模式爆米花正好 <b>666 个</b>（667 都不行！）按 <b>F</b> 或点「召唤朋友」按钮，3 秒收完全场——“玉米全被捡光了，只要有朋友，无限都能变有限！！！”</li>
+    </ul>
+  </section>
+
+  <!-- ===== 玉米故事 ===== -->
+  <section class="card">
+    <h2>📖 玉米的故事（对话实录）</h2>
+    <div class="chat">
+      <div class="msg me"><span class="who">我</span>中国传统文化烧玉米——剥完玉米皮把玉米粒去掉，玉米芯当柴火用。有人不去粒，直接整根烧起来玩儿，特别好玩。</div>
+      <div class="msg ai"><span class="who">老牧师</span>玉米芯当柴火是农耕老传统；整根烧着玩，多半就烤焦啦。</div>
+      <div class="msg me"><span class="who">我</span>我爷爷说这样不去粒的烧可以做出爆米花，但是最后全烧焦了。</div>
+      <div class="msg ai"><span class="who">老牧师</span>原理是对的，做法不对：爆米花要密闭高温，明火直接烧，外壳一下烤干，来不及炸开就成炭了。</div>
+      <div class="msg me"><span class="who">我</span>我爷住在山东省，那里有很大的玉米地，玉米全是他种的。</div>
+      <div class="msg me"><span class="who">我</span>上次秋天刚想丰收玉米的时候，玉米粒全被鸽子吃了。</div>
+      <div class="msg ai"><span class="who">老牧师</span>哎呀，快丰收的玉米被鸽子啄食，庄稼人常碰到的烦心事，得扎稻草人、挂反光条赶一赶。</div>
+      <div class="msg me"><span class="who">我</span>上次杀了只鸽子想做烤鸽子，做完发现它体内全是爆米花。</div>
+      <div class="msg ai"><span class="who">老牧师</span>哈哈这是个有趣的想象——鸽子胃里玉米只是被泡软磨碎，不会受热炸开。于是就有了这个《烧玉米小游戏》！</div>
+    </div>
+  </section>
+
+  <!-- ===== 爆米花教程 ===== -->
+  <section class="card">
+    <h2>🍿 爆米花教程视频</h2>
+    <div class="video-wrap">
+      <iframe src="https://player.bilibili.com/player.html?bvid=BV1UT42167xb" scrolling="no" frameborder="no" allowfullscreen="true"></iframe>
+    </div>
+    <p class="tips">要点：用专门的爆裂玉米；锅里少量油、盖盖子小火加热，时不时晃锅；“砰砰”声变少立刻关火，防止烤焦。千万别学爷爷直接丢明火里烧！</p>
+  </section>
+
+  <footer>玉米小屋 · 老牧师出品 · 故事源自山东省的玉米地 🌽</footer>
+</div>
+</body>
+</html>

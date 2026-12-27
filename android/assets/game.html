@@ -1,0 +1,647 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>烧玉米小游戏 · 手机竖屏版</title>
+<style>
+  @font-face { font-family:'ZCOOLXW'; src:url('zcool.ttf') format('truetype'); font-display:block; }
+  html, body { margin:0; padding:0; width:100%; height:100%; overflow:hidden; background:#2d1e14; }
+  body { font-family:'ZCOOLXW',"Microsoft YaHei","PingFang SC","Hiragino Sans GB",sans-serif; touch-action:none; -webkit-user-select:none; user-select:none; -webkit-tap-highlight-color:transparent; }
+  #game { display:block; width:100vw; height:100vh; touch-action:none; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<script>
+"use strict";
+/* ===== 烧玉米小游戏 · 手机竖屏版（触屏 + 鼠标 + 键盘全兼容） ===== */
+/* 逻辑坐标系 = CSS 像素（1:1），界面按屏幕真实尺寸铺满，元素不再被整体缩小 */
+var LW = 400, LH = 800, FIRE_TOP = LH - 110;
+var canvas = document.getElementById("game");
+var ctx = canvas.getContext("2d");
+var dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+function resize() {
+  LW = Math.max(320, Math.round(window.innerWidth));
+  LH = Math.max(600, Math.round(window.innerHeight));
+  FIRE_TOP = LH - 110;
+  canvas.width = Math.floor(window.innerWidth * dpr);
+  canvas.height = Math.floor(window.innerHeight * dpr);
+}
+window.addEventListener("resize", resize);
+resize();
+
+/* ===== 状态 ===== */
+var phase = "menu"; // menu | settings | play | badAnim | friendAnim | result
+var tick = 0, animTick = 0, endingType = 0;
+var timeLeft = 60, popcorn = 0, charred = 0, saved = 0, stolen = 0;
+var msg = "", msgTicks = 0;
+var corns = [], pigeons = [], parts = [];
+var burnMode = false; // 触屏“整根烧”模式开关
+var settings = { diff: 1, dur: 1, sound: true, night: false };
+try {
+  var savedCfg = JSON.parse(localStorage.getItem("cornCfg") || "null");
+  if (savedCfg) settings = savedCfg;
+} catch (e) {}
+var DURATIONS = [30, 60, 90, 0]; // 0 = 无尽
+var DIFF_NAMES = ["简单", "普通", "困难"];
+var PEEL_QUOTES = ["砰！爆米花出炉 +1", "这才是正经爆米花！", "爷爷：这粒儿爆得真欢！"];
+var BURN_QUOTES = ["爷爷：整根烧，好玩！", "哎呀，全烧焦啦！", "爷爷：糊了糊了，哈哈哈"];
+
+function isEndless() { return settings.dur === 3; }
+function totalTime() { return settings.dur < 3 ? DURATIONS[settings.dur] : 60; }
+function saveCfg() { try { localStorage.setItem("cornCfg", JSON.stringify(settings)); } catch (e) {} }
+function say(s) { msg = s; msgTicks = 90; }
+function fallMul() { return LH / 640; } // 竖屏下落距离更长，按比例提速，手感与横屏一致
+
+/* ===== 音效（WebAudio，手机兼容） ===== */
+var actx = null;
+function beep(freq, dur, type) {
+  if (!settings.sound) return;
+  try {
+    if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === "suspended") actx.resume();
+    var o = actx.createOscillator(), g = actx.createGain();
+    o.type = type || "square"; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.12, actx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, actx.currentTime + dur);
+    o.connect(g); g.connect(actx.destination);
+    o.start(); o.stop(actx.currentTime + dur);
+  } catch (e) {}
+}
+var sndPop = function () { beep(880, 0.12, "triangle"); };
+var sndBurn = function () { beep(160, 0.25, "sawtooth"); };
+var sndShoo = function () { beep(600, 0.1, "square"); };
+var sndBad = function () { beep(110, 0.4, "sawtooth"); };
+var sndGood = function () { beep(660, 0.15, "triangle"); setTimeout(function(){beep(880,0.2,"triangle");},150); };
+
+/* ===== 游戏逻辑 ===== */
+function reset() {
+  corns = []; pigeons = []; parts = [];
+  popcorn = 0; charred = 0; saved = 0; stolen = 0;
+  timeLeft = isEndless() ? 0 : totalTime();
+  tick = 0; animTick = 0; endingType = 0; msg = ""; msgTicks = 0;
+  burnMode = false;
+  phase = "play";
+}
+function burst(x, y, kind, n) {
+  for (var i = 0; i < n; i++) parts.push({
+    x: x, y: y, vx: Math.random() * 6 - 3, vy: Math.random() * -5 - 1,
+    kind: kind, life: 30 + Math.floor(Math.random() * 20)
+  });
+}
+function endRound() {
+  if (popcorn === 0 && stolen === 0 && charred > 0) endingType = 2;
+  else if (popcorn === 0) endingType = 1;
+  else endingType = 0;
+  animTick = 0;
+  if (endingType > 0) { phase = "badAnim"; sndBad(); }
+  else phase = "result";
+}
+function summonFriend() {
+  if (phase !== "play" || !isEndless() || popcorn !== 666) return;
+  phase = "friendAnim"; animTick = 0;
+  pigeons.forEach(function (p) { p.flee = true; p.vx = (p.x < LW / 2 ? -1 : 1) * 7; });
+  sndGood();
+}
+function step() {
+  tick++;
+  if (msgTicks > 0) msgTicks--;
+  for (var i = parts.length - 1; i >= 0; i--) {
+    var p = parts[i];
+    p.x += p.vx; p.y += p.vy;
+    if (p.kind === 0) p.vy += 0.15;
+    else if (p.kind === 1) p.vy -= 0.03;
+    else if (p.kind === 3) p.vy += 0.2;
+    else p.vy += 0.08;
+    if (--p.life <= 0) parts.splice(i, 1);
+  }
+  if (phase === "badAnim") {
+    animTick++;
+    if (endingType === 1) {
+      if (animTick % 8 === 0) burst(LW * 0.6, FIRE_TOP - 110, 3, 2);
+      if (animTick % 25 === 12) { burst(LW * 0.55, FIRE_TOP - 105, 2, 5); sndBurn(); }
+      if (animTick > 210) phase = "result";
+    } else {
+      if (animTick > 90 && animTick % 5 === 0) {
+        burst(LW * 0.68 + Math.random() * 30, FIRE_TOP + 15, 1, 2);
+        burst(LW * 0.68 + Math.random() * 30, FIRE_TOP + 15, 2, 2);
+      }
+      if (animTick === 90) sndBad();
+      if (animTick > 230) phase = "result";
+    }
+    return;
+  }
+  if (phase === "friendAnim") {
+    animTick++;
+    for (var k = 0; k < 2 && corns.length > 0; k++) {
+      var c0 = corns.shift();
+      burst(c0.x, c0.y, 0, 6);
+    }
+    pigeons.forEach(function (pg) { pg.x += pg.vx; pg.y -= 1.5; });
+    if (animTick >= 100) { endingType = 3; phase = "result"; }
+    return;
+  }
+  if (phase !== "play") return;
+
+  if (!isEndless()) {
+    timeLeft -= 0.03;
+    if (timeLeft <= 0) { timeLeft = 0; endRound(); return; }
+  }
+  var base = [60, 45, 30][settings.diff];
+  var minI = [35, 20, 14][settings.diff];
+  var mul = [0.8, 1.0, 1.3][settings.diff];
+  var pigEvery = [220, 160, 120][settings.diff];
+  var elapsed = isEndless() ? tick * 0.03 : (totalTime() - timeLeft);
+  var interval = Math.max(minI, base - Math.floor(elapsed / 2));
+  if (tick % interval === 0) corns.push({
+    x: 40 + Math.random() * (LW - 80), y: -40,
+    vy: (1.2 + Math.random() * 1.4) * mul * fallMul(), burn: false
+  });
+  if (tick % pigEvery === Math.floor(pigEvery / 2)) {
+    var left = Math.random() < 0.5;
+    pigeons.push({
+      x: left ? -50 : LW + 50, y: 100 + Math.random() * (LH * 0.42),
+      vx: (left ? 1 : -1) * (2.2 + Math.random() * 1.4) * mul, flee: false
+    });
+  }
+  for (var ci = corns.length - 1; ci >= 0; ci--) {
+    var c = corns[ci];
+    c.y += c.vy;
+    if (c.y >= FIRE_TOP - 10) {
+      charred++;
+      burst(c.x, FIRE_TOP - 10, 1, 6); burst(c.x, FIRE_TOP - 10, 2, 5);
+      sndBurn();
+      say(c.burn ? BURN_QUOTES[Math.floor(Math.random() * BURN_QUOTES.length)] : "玉米掉火里，烧成炭啦…（焦炭+1）");
+      corns.splice(ci, 1);
+    }
+  }
+  for (var pi = pigeons.length - 1; pi >= 0; pi--) {
+    var pg = pigeons[pi];
+    pg.x += pg.vx;
+    if (pg.flee) { pg.vx *= 1.04; pg.y -= 1.5; }
+    else {
+      for (var cj = corns.length - 1; cj >= 0; cj--) {
+        var cc = corns[cj], dx = cc.x - pg.x, dy = cc.y - pg.y;
+        if (dx * dx + dy * dy < 2500) {
+          corns.splice(cj, 1); stolen++;
+          say("鸽子把玉米叼走啦！快点它赶跑！");
+          break;
+        }
+      }
+    }
+    if (pg.x < -80 || pg.x > LW + 80 || pg.y < -60) pigeons.splice(pi, 1);
+  }
+}
+
+/* ===== 按钮 ===== */
+function buttons() {
+  var list = [];
+  if (phase === "menu") {
+    var bw = Math.min(340, LW - 60), bx = (LW - bw) / 2, bh = 66, gap = 22;
+    var by = Math.max(250, LH * 0.32);
+    list.push({ x: bx, y: by, w: bw, h: bh, t: "开始游戏", act: reset });
+    list.push({ x: bx, y: by + (bh + gap), w: bw, h: bh, t: "设置", act: function () { phase = "settings"; } });
+    list.push({ x: bx, y: by + (bh + gap) * 2, w: bw, h: bh, t: "我的b站号", act: function () { window.open("https://space.bilibili.com/3493085388474860?spm_id_from=333.1387.follow.user_card.click", "_blank"); } });
+  } else if (phase === "settings") {
+    var cw = Math.round((LW - 60) / 3);
+    for (var i = 0; i < 3; i++) (function (idx) {
+      list.push({ x: 15 + idx * (cw + 15), y: Math.round(LH * 0.26), w: cw, h: 54, t: DIFF_NAMES[idx], sel: settings.diff === idx, act: function () { settings.diff = idx; saveCfg(); } });
+    })(i);
+    var dw = Math.round((LW - 52) / 4);
+    for (var j = 0; j < 4; j++) (function (idx) {
+      list.push({ x: 13 + idx * (dw + 13), y: Math.round(LH * 0.40), w: dw, h: 54, t: idx < 3 ? DURATIONS[idx] + " 秒" : "无尽", sel: settings.dur === idx, act: function () { settings.dur = idx; saveCfg(); } });
+    })(j);
+    list.push({ x: (LW - 300) / 2, y: Math.round(LH * 0.54), w: 140, h: 54, t: "开", sel: settings.sound, act: function () { settings.sound = true; saveCfg(); } });
+    list.push({ x: (LW - 300) / 2 + 160, y: Math.round(LH * 0.54), w: 140, h: 54, t: "关", sel: !settings.sound, act: function () { settings.sound = false; saveCfg(); } });
+    list.push({ x: (LW - 300) / 2, y: Math.round(LH * 0.68), w: 140, h: 54, t: "开", sel: settings.night, act: function () { settings.night = true; saveCfg(); } });
+    list.push({ x: (LW - 300) / 2 + 160, y: Math.round(LH * 0.68), w: 140, h: 54, t: "关", sel: !settings.night, act: function () { settings.night = false; saveCfg(); } });
+    list.push({ x: (LW - Math.min(340, LW - 60)) / 2, y: LH - 110, w: Math.min(340, LW - 60), h: 56, t: "返回主菜单", act: function () { phase = "menu"; } });
+  } else if (phase === "result") {
+    var py = Math.max(140, (LH - 600) / 2 - 60);
+    list.push({ x: 24, y: py + 400, w: (LW - 60) / 2, h: 60, t: "再来一局", act: reset });
+    list.push({ x: 24 + (LW - 60) / 2 + 12, y: py + 400, w: (LW - 60) / 2, h: 60, t: "主菜单", act: function () { phase = "menu"; } });
+  } else if (phase === "play") {
+    list.push({ x: 14, y: FIRE_TOP + 24, w: 210, h: 54, t: burnMode ? "🔥 整根烧：开" : "🔥 整根烧：关", sel: burnMode, act: function () { burnMode = !burnMode; } });
+    list.push({ x: LW - 98, y: 48, w: 86, h: 40, t: "☰ 菜单", act: function () { phase = "menu"; } });
+    if (isEndless() && popcorn === 666)
+      list.push({ x: LW / 2 - 140, y: 96, w: 280, h: 56, t: "✨ 召唤朋友（F）", sel: true, act: summonFriend });
+  }
+  return list;
+}
+
+/* ===== 输入：触屏 / 鼠标 / 键盘 ===== */
+function toLogical(clientX, clientY) {
+  return { x: clientX, y: clientY };
+}
+function handleTap(lx, ly, isRight) {
+  if (phase === "badAnim" || phase === "friendAnim") { if (phase === "badAnim") phase = "result"; return; }
+  var bs = buttons();
+  for (var i = 0; i < bs.length; i++) {
+    var b = bs[i];
+    if (lx >= b.x && lx <= b.x + b.w && ly >= b.y && ly <= b.y + b.h) { b.act(); return; }
+  }
+  if (phase !== "play") return;
+  for (var pi = pigeons.length - 1; pi >= 0; pi--) {
+    var p = pigeons[pi], dx = lx - p.x, dy = ly - p.y;
+    if (!p.flee && dx * dx + dy * dy < 2500) {
+      p.flee = true; p.vx = (p.vx >= 0 ? 1 : -1) * 6;
+      saved++; sndShoo(); say("去去去！鸽子飞走喽～（护粮+1）");
+      return;
+    }
+  }
+  for (var ci = corns.length - 1; ci >= 0; ci--) {
+    var c = corns[ci], dx2 = lx - c.x, dy2 = ly - c.y;
+    if (dx2 * dx2 + dy2 * dy2 < 2600) {
+      if (isRight || burnMode) {
+        if (!c.burn) { c.burn = true; c.vy = 9 * fallMul(); say("整根扔火里烧——爷爷说这样好玩！"); }
+      } else {
+        corns.splice(ci, 1);
+        popcorn++;
+        burst(c.x, c.y, 0, 9); sndPop();
+        say(PEEL_QUOTES[Math.floor(Math.random() * PEEL_QUOTES.length)]);
+      }
+      return;
+    }
+  }
+}
+canvas.addEventListener("pointerdown", function (e) {
+  e.preventDefault();
+  handleTap(e.clientX, e.clientY, e.button === 2);
+});
+canvas.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+document.addEventListener("touchmove", function (e) { e.preventDefault(); }, { passive: false });
+document.addEventListener("keydown", function (e) {
+  if (e.key === "Escape") { if (phase !== "menu") phase = "menu"; }
+  if (e.key === " " && (phase === "menu" || phase === "result")) reset();
+  if ((e.key === "f" || e.key === "F")) summonFriend();
+});
+
+/* ===== 绘制 ===== */
+function rr(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+function text(s, x, y, size, color, bold, align) {
+  ctx.fillStyle = color;
+  ctx.font = (bold ? "bold " : "") + size + "px 'ZCOOLXW','Microsoft YaHei','PingFang SC',sans-serif";
+  ctx.textAlign = align || "left";
+  ctx.textBaseline = "top";
+  ctx.fillText(s, x, y);
+}
+function centerText(s, y, size, color, bold) { text(s, LW / 2, y, size, color, bold, "center"); }
+function drawBtn(b) {
+  rr(b.x, b.y, b.w, b.h, 16);
+  ctx.fillStyle = b.sel ? "#f0a03c" : "#fff8e6";
+  ctx.fill();
+  ctx.lineWidth = 2; ctx.strokeStyle = "#aa6e28"; ctx.stroke();
+  var fs = b.w > 220 ? 22 : 19;
+  text(b.t, b.x + b.w / 2, b.y + b.h / 2 - fs / 2 - 1, fs, b.sel ? "#ffffff" : "#6e4614", true, "center");
+}
+function drawCorn(c) {
+  var x = c.x, y = c.y;
+  ctx.fillStyle = "#6eaa46";
+  ctx.beginPath(); ctx.moveTo(x - 11, y + 22); ctx.lineTo(x - 28, y + 2); ctx.lineTo(x - 6, y + 6); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(x + 11, y + 22); ctx.lineTo(x + 28, y + 2); ctx.lineTo(x + 6, y + 6); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = c.burn ? "#e69628" : "#fad250";
+  ctx.beginPath(); ctx.ellipse(x, y, 15, 28, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#d2a028";
+  for (var r = 0; r < 5; r++) for (var q = 0; q < 3; q++) {
+    ctx.beginPath(); ctx.ellipse(x - 8 + q * 8, y - 18 + r * 10, 2.4, 3, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  if (c.burn) { ctx.strokeStyle = "#ff4500"; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.ellipse(x, y, 17, 30, 0, 0, Math.PI * 2); ctx.stroke(); }
+}
+function drawPigeon(p) {
+  var x = p.x, y = p.y;
+  ctx.fillStyle = "#969ba5";
+  ctx.beginPath(); ctx.ellipse(x, y + 1, 25, 13, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(x + 24, y - 12, 10, 10, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#787d87";
+  var flap = Math.sin(tick * 0.4) * 10;
+  ctx.beginPath(); ctx.moveTo(x - 5, y - 5); ctx.lineTo(x - 22, y - 20 - flap); ctx.lineTo(x + 10, y - 10); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#ffa500";
+  ctx.beginPath(); ctx.moveTo(x + 33, y - 14); ctx.lineTo(x + 43, y - 10); ctx.lineTo(x + 33, y - 7); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#000";
+  ctx.beginPath(); ctx.arc(x + 26, y - 14, 2, 0, Math.PI * 2); ctx.fill();
+}
+function drawGrandpa(x, y, armAngle) {
+  ctx.strokeStyle = "#503c28"; ctx.lineWidth = 11; ctx.lineCap = "round";
+  ctx.beginPath(); ctx.moveTo(x - 12, y); ctx.lineTo(x - 12, y - 52); ctx.moveTo(x + 12, y); ctx.lineTo(x + 12, y - 52); ctx.stroke();
+  ctx.fillStyle = "#5a6e96"; ctx.fillRect(x - 28, y - 130, 56, 82);
+  ctx.fillStyle = "#ffdcb9"; ctx.beginPath(); ctx.arc(x, y - 152, 22, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#ebebeb"; ctx.beginPath(); ctx.ellipse(x, y - 141, 17, 11, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#000";
+  ctx.beginPath(); ctx.arc(x - 8, y - 160, 2.4, 0, Math.PI * 2); ctx.arc(x + 8, y - 160, 2.4, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = "#5a3c1e"; ctx.lineWidth = 3.5;
+  ctx.beginPath(); ctx.moveTo(x - 14, y - 170); ctx.lineTo(x - 5, y - 165); ctx.moveTo(x + 14, y - 170); ctx.lineTo(x + 5, y - 165); ctx.stroke();
+  ctx.save();
+  ctx.translate(x + 24, y - 118); ctx.rotate(armAngle * Math.PI / 180);
+  ctx.fillStyle = "#5a6e96"; ctx.fillRect(0, -8, 48, 16);
+  ctx.fillStyle = "#ffdcb9"; ctx.fillRect(48, -7, 26, 14);
+  ctx.beginPath(); ctx.arc(79, 0, 10, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+function drawKidBent(x, y) {
+  ctx.strokeStyle = "#3c508c"; ctx.lineWidth = 9; ctx.lineCap = "round";
+  ctx.beginPath(); ctx.moveTo(x + 14, y); ctx.lineTo(x + 14, y - 40); ctx.moveTo(x + 30, y); ctx.lineTo(x + 30, y - 40); ctx.stroke();
+  ctx.fillStyle = "#465aa0"; ctx.beginPath(); ctx.ellipse(x - 12, y - 50, 25, 19, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#d25046"; ctx.beginPath(); ctx.ellipse(x + 24, y - 49, 30, 16, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#ffe1c3"; ctx.beginPath(); ctx.arc(x + 60, y - 37, 15, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = "#ffe1c3"; ctx.lineWidth = 7;
+  ctx.beginPath(); ctx.moveTo(x + 39, y - 38); ctx.lineTo(x + 34, y - 7); ctx.stroke();
+  ctx.fillStyle = "#000"; ctx.beginPath(); ctx.arc(x + 65, y - 40, 2, 0, Math.PI * 2); ctx.fill();
+}
+function drawKid(x, y, panic) {
+  ctx.strokeStyle = "#3c508c"; ctx.lineWidth = 8; ctx.lineCap = "round";
+  ctx.beginPath(); ctx.moveTo(x - 8, y); ctx.lineTo(x - 8, y - 30); ctx.moveTo(x + 8, y); ctx.lineTo(x + 8, y - 30); ctx.stroke();
+  ctx.fillStyle = "#d25046"; ctx.fillRect(x - 17, y - 70, 34, 43);
+  ctx.fillStyle = "#ffe1c3"; ctx.beginPath(); ctx.arc(x, y - 84, 15, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = "#ffe1c3"; ctx.lineWidth = 7;
+  var wave = Math.sin(tick * 0.5) * 9;
+  ctx.beginPath();
+  if (panic) {
+    ctx.moveTo(x - 15, y - 63); ctx.lineTo(x - 32, y - 90 - wave);
+    ctx.moveTo(x + 15, y - 63); ctx.lineTo(x + 32, y - 90 + wave);
+  } else {
+    ctx.moveTo(x - 15, y - 63); ctx.lineTo(x - 25, y - 38);
+    ctx.moveTo(x + 15, y - 63); ctx.lineTo(x + 25, y - 38);
+  }
+  ctx.stroke();
+  ctx.fillStyle = "#000";
+  ctx.beginPath(); ctx.arc(x - 7, y - 87, 2, 0, Math.PI * 2); ctx.arc(x + 6, y - 87, 2, 0, Math.PI * 2); ctx.fill();
+  if (panic) { ctx.fillStyle = "#963c32"; ctx.beginPath(); ctx.ellipse(x, y - 77, 4.6, 5.2, 0, 0, Math.PI * 2); ctx.fill(); }
+}
+function drawFriend(x, y) {
+  var run = Math.sin(tick * 0.6) * 11;
+  ctx.strokeStyle = "#3c508c"; ctx.lineWidth = 8; ctx.lineCap = "round";
+  ctx.beginPath(); ctx.moveTo(x - 7, y - 27); ctx.lineTo(x - 16 - run, y); ctx.moveTo(x + 7, y - 27); ctx.lineTo(x + 16 + run, y); ctx.stroke();
+  ctx.fillStyle = "#46a05a"; ctx.fillRect(x - 17, y - 68, 34, 43);
+  ctx.fillStyle = "#ffe1c3"; ctx.beginPath(); ctx.arc(x, y - 82, 15, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#f0be3c"; ctx.beginPath(); ctx.ellipse(x, y - 97, 17, 7, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = "#ffe1c3"; ctx.lineWidth = 7;
+  ctx.beginPath(); ctx.moveTo(x + 15, y - 61); ctx.lineTo(x + 34, y - 70 - run); ctx.moveTo(x - 15, y - 61); ctx.lineTo(x - 32, y - 52 + run); ctx.stroke();
+  ctx.fillStyle = "#000";
+  ctx.beginPath(); ctx.arc(x - 6, y - 85, 2, 0, Math.PI * 2); ctx.arc(x + 7, y - 85, 2, 0, Math.PI * 2); ctx.fill();
+}
+function drawFire() {
+  var night = settings.night;
+  /* 草地地面 */
+  ctx.fillStyle = night ? "#2c4524" : "#5f9e3e";
+  ctx.fillRect(0, FIRE_TOP, LW, LH - FIRE_TOP);
+  ctx.strokeStyle = night ? "#243a1c" : "#4d8a33";
+  ctx.lineWidth = 2; ctx.lineCap = "round";
+  for (var i = 0; i < 46; i++) {
+    var gx = (i * 67 + 13) % LW, gy = FIRE_TOP + 16 + ((i * 41) % (LH - FIRE_TOP - 26));
+    ctx.beginPath();
+    ctx.moveTo(gx, gy); ctx.lineTo(gx - 3, gy - 9); ctx.lineTo(gx + 3, gy - 8);
+    ctx.stroke();
+  }
+  /* 柴火堆：树枝堆叠 */
+  var rows = 5;
+  for (var r = 0; r < rows; r++) {
+    var wy = FIRE_TOP + 26 + r * 14;
+    for (var b = 0; b < 7; b++) {
+      var bx = 20 + b * ((LW - 40) / 6) + (r % 2 ? 24 : -24);
+      var blen = 90 + (b * 29) % 50;
+      ctx.save();
+      ctx.translate(bx, wy);
+      ctx.rotate((b + r) % 2 ? 0.12 : -0.12);
+      ctx.fillStyle = (b + r) % 2 ? (night ? "#3e2a16" : "#6b4526") : (night ? "#4a301a" : "#7c5230");
+      rr(-blen / 2, -4, blen, 9, 4);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+  ctx.strokeStyle = night ? "#33220f" : "#5f3d1f";
+  ctx.lineWidth = 7; ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(10, FIRE_TOP + 96); ctx.lineTo(LW - 10, FIRE_TOP + 14);
+  ctx.moveTo(LW - 10, FIRE_TOP + 96); ctx.lineTo(10, FIRE_TOP + 14);
+  ctx.stroke();
+  /* 火光光晕 */
+  var glowY = FIRE_TOP - 14;
+  var glow = ctx.createRadialGradient(LW / 2, glowY, 8, LW / 2, glowY, 170);
+  glow.addColorStop(0, night ? "rgba(255,150,45,.5)" : "rgba(255,190,70,.32)");
+  glow.addColorStop(1, "rgba(255,140,30,0)");
+  ctx.fillStyle = glow;
+  ctx.beginPath(); ctx.arc(LW / 2, glowY, 170, 0, Math.PI * 2); ctx.fill();
+  /* 火焰（多簇、真实摇曳） */
+  var fn = 6;
+  for (var f = 0; f < fn; f++) {
+    var fx = 26 + f * ((LW - 52) / (fn - 1));
+    var h = 68 + 26 * Math.sin(tick * 0.18 + f * 1.7);
+    var sway = Math.sin(tick * 0.13 + f * 2.1) * 9;
+    ctx.fillStyle = "#e2571c";
+    ctx.beginPath();
+    ctx.moveTo(fx - 24, FIRE_TOP + 4);
+    ctx.quadraticCurveTo(fx - 15 + sway, FIRE_TOP - h * 0.55, fx + sway, FIRE_TOP - h);
+    ctx.quadraticCurveTo(fx + 15 + sway, FIRE_TOP - h * 0.55, fx + 24, FIRE_TOP + 4);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#ff9b2e";
+    ctx.beginPath();
+    ctx.moveTo(fx - 13, FIRE_TOP + 4);
+    ctx.quadraticCurveTo(fx - 7 + sway, FIRE_TOP - h * 0.38, fx + sway, FIRE_TOP - h * 0.66);
+    ctx.quadraticCurveTo(fx + 7 + sway, FIRE_TOP - h * 0.38, fx + 13, FIRE_TOP + 4);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#ffd873";
+    ctx.beginPath();
+    ctx.moveTo(fx - 6, FIRE_TOP + 4);
+    ctx.quadraticCurveTo(fx + sway, FIRE_TOP - h * 0.28, fx + 6, FIRE_TOP + 4);
+    ctx.closePath(); ctx.fill();
+  }
+  /* 火星粒子 */
+  ctx.fillStyle = "rgba(255,205,90,.85)";
+  for (var s = 0; s < 10; s++) {
+    var sy = FIRE_TOP - 16 - ((tick * (1.4 + s * 0.35) + s * 37) % 130);
+    var sx = LW / 2 + Math.sin(tick * 0.3 + s * 2.4) * (22 + s * 9);
+    ctx.beginPath(); ctx.arc(sx, sy, 2.2, 0, Math.PI * 2); ctx.fill();
+  }
+}
+function drawNightSky() {
+  var i, sx, sy, tw;
+  ctx.fillStyle = "rgba(255,255,255,.85)";
+  for (i = 0; i < 30; i++) {
+    sx = (i * 73) % LW; sy = (i * 47) % (FIRE_TOP - 60) + 20;
+    tw = 0.5 + 0.5 * Math.sin(tick * 0.06 + i * 1.9);
+    ctx.globalAlpha = 0.3 + 0.7 * tw;
+    ctx.beginPath(); ctx.arc(sx, sy, 1.5, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = "#f5f0d8";
+  ctx.beginPath(); ctx.arc(LW - 70, 70, 26, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#0a1830";
+  ctx.beginPath(); ctx.arc(LW - 60, 64, 22, 0, Math.PI * 2); ctx.fill();
+}
+function drawParts() {
+  parts.forEach(function (p) {
+    var a = Math.min(1, p.life * 8 / 255);
+    if (p.kind === 0) {
+      ctx.fillStyle = "rgba(255,252,240," + a + ")";
+      ctx.beginPath(); ctx.arc(p.x, p.y, 6, 0, Math.PI * 2); ctx.arc(p.x - 6, p.y + 3, 5, 0, Math.PI * 2); ctx.arc(p.x + 6, p.y + 3, 5, 0, Math.PI * 2); ctx.fill();
+    } else if (p.kind === 1) {
+      ctx.fillStyle = "rgba(110,110,110," + a + ")";
+      ctx.beginPath(); ctx.arc(p.x, p.y, 5, 0, Math.PI * 2); ctx.fill();
+    } else if (p.kind === 3) {
+      ctx.fillStyle = "rgba(80,140,255," + a + ")";
+      ctx.beginPath(); ctx.ellipse(p.x, p.y, 4, 5.5, 0, 0, Math.PI * 2); ctx.fill();
+    } else {
+      ctx.fillStyle = "rgba(255,160,40," + a + ")";
+      ctx.beginPath(); ctx.arc(p.x, p.y, 4, 0, Math.PI * 2); ctx.fill();
+    }
+  });
+}
+function drawBadAnim() {
+  if (endingType === 1) {
+    var angle = -30 + 60 * (0.5 + 0.5 * Math.sin(animTick * 0.25));
+    drawGrandpa(LW * 0.36, FIRE_TOP - 70, angle);
+    drawKidBent(LW * 0.62, FIRE_TOP - 70);
+    drawPigeon({ x: 70 + animTick * 2.2, y: 150 });
+    drawPigeon({ x: LW - 70 - animTick * 1.6, y: 120 });
+    if (angle > 22) text("啪！", LW / 2 - 40, FIRE_TOP - 250, 50, "#be281e", true);
+    ctx.fillStyle = "rgba(255,255,255,.9)"; ctx.fillRect(30, 200, LW - 60, 60);
+    centerText("爷爷：忙活半天，一个爆米花都没吃着！", 214, 20, "#5a3c1e", true);
+    centerText("坏结局 ①：被爷爷打屁股", FIRE_TOP - 46, 24, "#be281e", true);
+  } else {
+    var arm = animTick < 30 ? -80 + animTick : -50;
+    drawGrandpa(LW * 0.24, FIRE_TOP + 20, arm);
+    var kx0 = LW * 0.34, ky0 = FIRE_TOP - 460;
+    if (animTick < 30) drawKid(kx0, ky0 - animTick * 2, false);
+    else if (animTick < 90) {
+      var u = (animTick - 30) / 60;
+      drawKid(kx0 + (LW * 0.68 - kx0) * u, ky0 + (FIRE_TOP + 40 - ky0) * u - 190 * Math.sin(Math.PI * u), true);
+    } else {
+      for (var i = 0; i < 3; i++) {
+        var fx = LW * 0.6 + i * 40, h = 85 + 22 * Math.sin(tick * 0.3 + i * 2);
+        ctx.fillStyle = "#eb640f";
+        ctx.beginPath(); ctx.moveTo(fx - 26, FIRE_TOP + 55); ctx.lineTo(fx, FIRE_TOP + 55 - h); ctx.lineTo(fx + 26, FIRE_TOP + 55); ctx.closePath(); ctx.fill();
+      }
+      var bob = Math.sin(tick * 0.4) * 5;
+      ctx.fillStyle = "#ffe1c3"; ctx.beginPath(); ctx.arc(LW * 0.7, FIRE_TOP - 9 + bob, 15, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#000";
+      ctx.beginPath(); ctx.arc(LW * 0.7 - 5, FIRE_TOP - 12 + bob, 2, 0, Math.PI * 2); ctx.arc(LW * 0.7 + 6, FIRE_TOP - 12 + bob, 2, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "#ffe1c3"; ctx.lineWidth = 7; ctx.lineCap = "round";
+      var wave = Math.sin(tick * 0.5) * 9;
+      ctx.beginPath(); ctx.moveTo(LW * 0.7 - 12, FIRE_TOP + 2 + bob); ctx.lineTo(LW * 0.7 - 28, FIRE_TOP - 26 - wave); ctx.moveTo(LW * 0.7 + 12, FIRE_TOP + 2 + bob); ctx.lineTo(LW * 0.7 + 28, FIRE_TOP - 26 + wave); ctx.stroke();
+      text("烫烫烫！救命呀～", LW * 0.28, FIRE_TOP - 110 + bob, 22, "#be281e", true);
+    }
+    ctx.fillStyle = "rgba(255,255,255,.9)"; ctx.fillRect(24, 160, LW - 48, 60);
+    centerText("爷爷：玉米全烧成炭了！你也进去烤烤吧！", 174, 20, "#5a3c1e", true);
+    centerText("坏结局 ②：被爷爷丢进火堆", 240, 24, "#be281e", true);
+  }
+  centerText("（卡通演出，点按屏幕可跳过）", LH - 30, 14, "#5a3c1e");
+}
+function draw() {
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = "#2d1e14";
+  ctx.fillRect(0, 0, LW, LH);
+  ctx.save();
+  ctx.beginPath(); ctx.rect(0, 0, LW, LH); ctx.clip();
+  var sky = ctx.createLinearGradient(0, 0, 0, LH);
+  if (settings.night) {
+    sky.addColorStop(0, "#0a1830"); sky.addColorStop(1, "#1d2f4a");
+  } else {
+    sky.addColorStop(0, "#afd7f5"); sky.addColorStop(1, "#fff0cd");
+  }
+  ctx.fillStyle = sky; ctx.fillRect(0, 0, LW, LH);
+  if (settings.night) drawNightSky();
+  drawFire();
+
+  if (phase === "menu") {
+    centerText("烧玉米小游戏", 74, 46, "#78460a", true);
+    centerText("—— 爷爷在山东省的玉米地 ——", 155, 20, "#5a3c1e");
+    centerText("快丰收了，鸽子却来偷吃玉米粒！", 195, 20, "#5a3c1e");
+    centerText("点玉米剥粒 · 开「整根烧」烧着玩 · 点鸽子赶跑", FIRE_TOP - 96, 16, "#5a3c1e");
+    centerText("无尽模式藏着好结局", FIRE_TOP - 62, 16, "#5a3c1e");
+    buttons().forEach(drawBtn);
+    ctx.restore(); return;
+  }
+  if (phase === "settings") {
+    centerText("设置", 64, 46, "#78460a", true);
+    text("难度", 16, Math.round(LH * 0.22), 22, "#5a3c1e", true);
+    text("时长", 16, Math.round(LH * 0.36), 22, "#5a3c1e", true);
+    text("音效", 16, Math.round(LH * 0.50), 22, "#5a3c1e", true);
+    text("夜间模式", 16, Math.round(LH * 0.64), 22, "#5a3c1e", true);
+    buttons().forEach(drawBtn);
+    ctx.restore(); return;
+  }
+  if (phase === "badAnim") { drawParts(); drawBadAnim(); ctx.restore(); return; }
+  if (phase === "friendAnim") {
+    corns.forEach(drawCorn);
+    pigeons.forEach(drawPigeon);
+    drawParts();
+    drawFriend(-40 + (LW + 80) * animTick / 100, FIRE_TOP - 12);
+    centerText("朋友来帮忙啦！玉米唰唰全收走！", 104, 26, "#1e824c", true);
+    centerText("好结局：朋友的力量 · " + Math.max(0, 3 - Math.floor(animTick / 34)) + " 秒后丰收", 146, 19, "#5a3c1e");
+    ctx.restore(); return;
+  }
+
+  corns.forEach(drawCorn);
+  pigeons.forEach(drawPigeon);
+  drawParts();
+
+  ctx.fillStyle = "rgba(255,255,255,.85)"; ctx.fillRect(0, 0, LW, 48);
+  text("爆米花 " + popcorn + " 个", 16, 9, 23, "#643c0a", true);
+  text("焦炭 " + charred, 16, 36, 16, "#643c0a");
+  text("护粮 " + saved, 110, 36, 16, "#643c0a");
+  text("被叼走 " + stolen, 200, 36, 16, "#643c0a");
+  var t = isEndless() ? "无尽模式" : "剩余 " + Math.ceil(timeLeft) + " 秒";
+  text(t, LW - 16, 9, 23, "#643c0a", true, "right");
+
+  if (msgTicks > 0 && msg) centerText(msg, FIRE_TOP - 120, 22, "#a03c14", true);
+  if (phase === "play" && isEndless() && popcorn === 666 && tick % 24 < 15)
+    centerText("正好 666 个爆米花！点下方按钮或按 F 召唤朋友！", 62, 22, "#1e824c", true);
+
+  buttons().forEach(drawBtn);
+
+  if (phase === "result") {
+    var py = Math.max(140, (LH - 600) / 2 - 60);
+    ctx.fillStyle = "rgba(255,250,235,.94)"; ctx.fillRect(16, py, LW - 32, 560);
+    if (endingType === 3) {
+      centerText("好结局：朋友的力量", py + 42, 40, "#1e824c", true);
+      centerText("玉米全被捡光了，只要有朋友，无限都能变有限！！！", py + 124, 19, "#5a3c1e");
+    } else if (endingType === 1) {
+      centerText("坏结局①：被爷爷打屁股！", py + 42, 38, "#be281e", true);
+      centerText("爆米花 0 个，爷爷气坏了！", py + 124, 19, "#5a3c1e");
+    } else if (endingType === 2) {
+      centerText("坏结局②：被爷爷丢进火堆！", py + 42, 38, "#be281e", true);
+      centerText("玉米全烧焦了，一根都没收到！", py + 124, 19, "#5a3c1e");
+    } else {
+      centerText("秋收结束！", py + 42, 40, "#78460a", true);
+      var good = Math.floor(totalTime() * 0.6), ok = Math.floor(totalTime() * 0.3);
+      var rank = popcorn >= good ? "爷爷夸你：丰收大师！" : popcorn >= ok ? "爆米花好手！" : "爷爷说：光玩火啦，哈哈哈！";
+      centerText(rank, py + 124, 25, "#78460a", true);
+    }
+    centerText("爆米花 " + popcorn + " 个 · 焦炭 " + charred + " 根", py + 210, 22, "#5a3c1e", true);
+    centerText("赶跑鸽子 " + saved + " 次 · 被叼走 " + stolen + " 根", py + 262, 18, "#5a3c1e");
+    if (endingType === 1 || endingType === 2)
+      centerText("下次记得：点玉米做爆米花，别全烧焦！", py + 316, 16, "#5a3c1e");
+    buttons().forEach(drawBtn);
+  }
+  ctx.restore();
+}
+
+/* ===== 主循环（固定 30ms 逻辑步长） ===== */
+var last = performance.now(), acc = 0;
+function loop(now) {
+  acc += Math.min(now - last, 200);
+  last = now;
+  while (acc >= 30) { step(); acc -= 30; }
+  draw();
+  requestAnimationFrame(loop);
+}
+/* 等站酷小薇字体加载完再开局（最多等 2.5 秒，失败也用回退字体开玩） */
+var booted = false;
+function boot() { if (booted) return; booted = true; last = performance.now(); acc = 0; requestAnimationFrame(loop); }
+if (document.fonts && document.fonts.load) {
+  document.fonts.load("20px ZCOOLXW").then(boot, boot);
+  setTimeout(boot, 2500);
+} else { boot(); }
+</script>
+</body>
+</html>
