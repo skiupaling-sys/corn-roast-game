@@ -19,7 +19,7 @@
 | --- | --- |
 | 🟥 坏结局①「被爷爷打屁股」 | 时间到爆米花 0 个 |
 | 🟥 坏结局②「被爷爷丢进火堆」 | 玉米全烧焦、没被鸽子叼走 |
-| 🟩 好结局「朋友的力量」 | 无尽模式爆米花正好 **666 个**（667 都不行！）按 F 或点「召唤朋友」 |
+| 🟩 好结局「朋友的力量」 | 无尽模式爆米花正好 **66 个**（67 都不行！）按 F 或点「召唤朋友」 |
 
 ---
 
@@ -31,7 +31,7 @@
 
 | 版本 | 说明 | 下载 |
 | --- | --- | --- |
-| **v1.0.1**（最新正式版） | 夜间模式 + 树枝柴堆真实火焰 + 草地场景 | [下载 exe](https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/PU1Sbiq7BooAp4xrzkCc1HDNnvb) |
+| **v1.0.1**（最新正式版） | 夜间模式 + 树枝柴堆真实火焰 + 草地场景 | [下载 exe](https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/DI25b4BRmoAUGnxomyHc0Yxfnad) |
 | v11 / 正式版 1.0 | 地址简化为「山东省」 | [下载 exe](https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/EWKwbf5CQoLYnZxatohcM3XKnVb) |
 | v10 | 站酷小薇字体 | [下载 exe](https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/GnfXb5ThVopmcmxdJ6Qc4lgDn5e) |
 | v9 | 自制合成音效（弃用系统提示音） | [下载 exe](https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/VCuDbVjOfoi8ejxUyEYcfTCFnAd) |
@@ -41,7 +41,7 @@
 
 | 版本 | 说明 | 下载 |
 | --- | --- | --- |
-| **v1.0.1**（最新正式版） | 夜间模式 + 树枝柴堆真实火焰 + 草地场景 | [下载 APK](https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/TYMXbdxRMoG1Alxvk0NctZTxnEe) |
+| **v1.0.1**（最新正式版） | 夜间模式 + 树枝柴堆真实火焰 + 草地场景 | [下载 APK](https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/SxrgbX7usofXwkx8oz4cpLBUntb) |
 | v1.0（正式版） | 竖屏大界面定版 | [下载 APK](https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/WLy6bTJwqonn9Vxs89ucKM78nWe) |
 | v14 | 移除全屏切换按钮 | [下载 APK](https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/Yy1vbGGQ0oFlqNxmtpocXhlXndf) |
 | v13 | 手机端放大界面（1 逻辑像素 = 1 屏幕像素） | [下载 APK](https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/Ol2hbByeDoMpoXx2xi5c7qAcnh2) |
@@ -61,7 +61,7 @@
 | v1 | 初版 + 主菜单 |
 | v1.5 | 坏结局①门槛降为「爆米花 0」 |
 | v2 | 默认全屏 + 双坏结局动画（打屁股 / 丢火堆，可点击跳过） |
-| v3 | 无尽模式 + 好结局「朋友的力量」（爆米花严格 == 666） |
+| v3 | 无尽模式 + 好结局「朋友的力量」（爆米花严格 == 66） |
 | v4 | 爆米花改逐个 +1 计数 |
 | v5 | 「玉米小屋」下载站上线并设公开 |
 | v6 | 手机在线版（触屏全适配） |
@@ -74,7 +74,7 @@
 | v13 | 手机版放大界面（1 逻辑像素 = 1 屏幕像素） |
 | v14 | 移除无用的「全屏切换」按钮 |
 | **1.0** | 定版为正式版 |
-| **1.0.1** | 小更新：新增夜间模式开关；火堆改为树枝柴堆 + 真实火焰；火堆旁改草地 |
+| **1.0.1** | 小更新：新增夜间模式开关；火堆改为树枝柴堆 + 真实火焰；火堆旁改草地；好结局「朋友的力量」门槛 666 → 66 |
 
 > 版本命名规范：正式版用三段式 `X.Y.Z`；小更新/补丁→修订号 +1（1.0.1、1.0.2…）；大更新→次版本号 +1（1.1、1.2…1.9→2.0）；测试版格式 `beta_X.Y.Z`，稳定后去掉 beta 转正式。
 
