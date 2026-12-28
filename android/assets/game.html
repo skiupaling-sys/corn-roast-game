@@ -100,7 +100,7 @@ function endRound() {
   else phase = "result";
 }
 function summonFriend() {
-  if (phase !== "play" || !isEndless() || popcorn !== 666) return;
+  if (phase !== "play" || !isEndless() || popcorn !== 66) return;
   phase = "friendAnim"; animTick = 0;
   pigeons.forEach(function (p) { p.flee = true; p.vx = (p.x < LW / 2 ? -1 : 1) * 7; });
   sndGood();
@@ -225,7 +225,7 @@ function buttons() {
   } else if (phase === "play") {
     list.push({ x: 14, y: FIRE_TOP + 24, w: 210, h: 54, t: burnMode ? "🔥 整根烧：开" : "🔥 整根烧：关", sel: burnMode, act: function () { burnMode = !burnMode; } });
     list.push({ x: LW - 98, y: 48, w: 86, h: 40, t: "☰ 菜单", act: function () { phase = "menu"; } });
-    if (isEndless() && popcorn === 666)
+    if (isEndless() && popcorn === 66)
       list.push({ x: LW / 2 - 140, y: 96, w: 280, h: 56, t: "✨ 召唤朋友（F）", sel: true, act: summonFriend });
   }
   return list;
@@ -594,8 +594,8 @@ function draw() {
   text(t, LW - 16, 9, 23, "#643c0a", true, "right");
 
   if (msgTicks > 0 && msg) centerText(msg, FIRE_TOP - 120, 22, "#a03c14", true);
-  if (phase === "play" && isEndless() && popcorn === 666 && tick % 24 < 15)
-    centerText("正好 666 个爆米花！点下方按钮或按 F 召唤朋友！", 62, 22, "#1e824c", true);
+  if (phase === "play" && isEndless() && popcorn === 66 && tick % 24 < 15)
+    centerText("正好 66 个爆米花！点下方按钮或按 F 召唤朋友！", 62, 22, "#1e824c", true);
 
   buttons().forEach(drawBtn);
 
