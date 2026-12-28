@@ -632,7 +632,7 @@ namespace CornGame
                 else phase = 0;
             }
             if (e.KeyCode == Keys.Space && (phase == 0 || phase == 2)) Reset();
-            if (e.KeyCode == Keys.F && phase == 1 && Endless && popcorn == 666)
+            if (e.KeyCode == Keys.F && phase == 1 && Endless && popcorn == 66)
             {
                 phase = 5; animTick = 0;
                 foreach (Pigeon p in pigeons) { p.Fleeing = true; p.VX = (p.X < LW / 2 ? -1 : 1) * 7f; }
@@ -1199,9 +1199,9 @@ namespace CornGame
                 using (Brush b = new SolidBrush(Color.FromArgb(160, 60, 20)))
                     DrawCentered(g, msg, fBig, b, FireTop - 46);
 
-            if (phase == 1 && Endless && popcorn == 666 && tick % 24 < 15)
+            if (phase == 1 && Endless && popcorn == 66 && tick % 24 < 15)
                 using (Brush hb = new SolidBrush(Color.FromArgb(30, 130, 60)))
-                    DrawCentered(g, "正好 666 个爆米花！按 F 键召唤朋友！", fBig, hb, 60);
+                    DrawCentered(g, "正好 66 个爆米花！按 F 键召唤朋友！", fBig, hb, 60);
 
             if (phase == 2)
             {
